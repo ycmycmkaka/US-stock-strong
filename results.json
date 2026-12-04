@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03 21:19 UTC",
+  "generated_at": "2026-12-04 10:55 UTC",
   "benchmark_symbol": "SPY",
   "rules": {
     "momentum": {
@@ -88,7 +88,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 8.7,
       "rs_20d_vs_spy_pct": 32.9,
-      "high_52w": 47.63,
+      "high_52w": 47.64,
       "dist_from_52w_high_pct": -0.9
     },
     {
@@ -133,7 +133,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 14.8,
       "rs_20d_vs_spy_pct": 25.8,
-      "high_52w": 309.13,
+      "high_52w": 309.22,
       "dist_from_52w_high_pct": -0.3
     },
     {
@@ -148,7 +148,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 7.8,
       "rs_20d_vs_spy_pct": 24.5,
-      "high_52w": 258.94,
+      "high_52w": 258.98,
       "dist_from_52w_high_pct": -0.4
     },
     {
@@ -176,8 +176,8 @@
       "twenty_day_return_pct": 11.0,
       "spy_five_day_return_pct": 3.1,
       "spy_twenty_day_return_pct": -2.0,
-      "rs_5d_vs_spy_pct": 4.2,
-      "rs_20d_vs_spy_pct": 13.0,
+      "rs_5d_vs_spy_pct": 4.3,
+      "rs_20d_vs_spy_pct": 13.1,
       "high_52w": 230.5,
       "dist_from_52w_high_pct": -0.4
     },
@@ -270,7 +270,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 8.7,
       "rs_20d_vs_spy_pct": 32.9,
-      "high_52w": 47.63,
+      "high_52w": 47.64,
       "dist_from_52w_high_pct": -0.9
     },
     {
@@ -315,7 +315,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 14.8,
       "rs_20d_vs_spy_pct": 25.8,
-      "high_52w": 309.13,
+      "high_52w": 309.22,
       "dist_from_52w_high_pct": -0.3
     },
     {
@@ -330,7 +330,7 @@
       "spy_twenty_day_return_pct": -2.0,
       "rs_5d_vs_spy_pct": 7.8,
       "rs_20d_vs_spy_pct": 24.5,
-      "high_52w": 258.94,
+      "high_52w": 258.98,
       "dist_from_52w_high_pct": -0.4
     },
     {
@@ -358,8 +358,8 @@
       "twenty_day_return_pct": 11.0,
       "spy_five_day_return_pct": 3.1,
       "spy_twenty_day_return_pct": -2.0,
-      "rs_5d_vs_spy_pct": 4.2,
-      "rs_20d_vs_spy_pct": 13.0,
+      "rs_5d_vs_spy_pct": 4.3,
+      "rs_20d_vs_spy_pct": 13.1,
       "high_52w": 230.5,
       "dist_from_52w_high_pct": -0.4
     },
@@ -422,7 +422,7 @@
       "pullback_from_peak_pct": -0.3,
       "hold_days_met": 9,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 107376138.0,
+      "avg_dollar_volume_10d": 107375649.0,
       "breakout_pct": 0.8
     },
     {
@@ -452,7 +452,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 101000160.0,
+      "avg_dollar_volume_10d": 101000217.0,
       "breakout_pct": 4.3
     },
     {
@@ -482,7 +482,7 @@
       "pullback_from_peak_pct": -1.2,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 369213765.0,
+      "avg_dollar_volume_10d": 369365385.0,
       "breakout_pct": 4.3
     },
     {
@@ -512,7 +512,7 @@
       "pullback_from_peak_pct": -0.5,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 279580715.0,
+      "avg_dollar_volume_10d": 279585876.0,
       "breakout_pct": 5.4
     },
     {
@@ -542,7 +542,7 @@
       "pullback_from_peak_pct": -0.7,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 81007000.0,
+      "avg_dollar_volume_10d": 81546334.0,
       "breakout_pct": 2.4
     },
     {
@@ -572,7 +572,7 @@
       "pullback_from_peak_pct": -2.6,
       "hold_days_met": 7,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 64015718.0,
+      "avg_dollar_volume_10d": 65284138.0,
       "breakout_pct": 1.2
     },
     {
@@ -602,7 +602,7 @@
       "pullback_from_peak_pct": -4.2,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 54874953.0,
+      "avg_dollar_volume_10d": 54877069.0,
       "breakout_pct": 3.4
     },
     {
@@ -632,7 +632,7 @@
       "pullback_from_peak_pct": -1.7,
       "hold_days_met": 7,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 546078713.0,
+      "avg_dollar_volume_10d": 558296579.0,
       "breakout_pct": 1.2
     },
     {
@@ -662,7 +662,7 @@
       "pullback_from_peak_pct": -3.3,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 16162083544.0,
+      "avg_dollar_volume_10d": 16239709443.0,
       "breakout_pct": 2.0
     },
     {
@@ -692,7 +692,7 @@
       "pullback_from_peak_pct": -4.5,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 76595181.0,
+      "avg_dollar_volume_10d": 76852557.0,
       "breakout_pct": 3.3
     },
     {
@@ -722,7 +722,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 199831646.0,
+      "avg_dollar_volume_10d": 200146040.0,
       "breakout_pct": 8.3
     },
     {
@@ -752,7 +752,7 @@
       "pullback_from_peak_pct": -1.9,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 628991662.0,
+      "avg_dollar_volume_10d": 629040863.0,
       "breakout_pct": 2.9
     },
     {
@@ -782,7 +782,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 137273651.0,
+      "avg_dollar_volume_10d": 140666261.0,
       "breakout_pct": 7.2
     },
     {
@@ -812,7 +812,7 @@
       "pullback_from_peak_pct": -1.2,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 574978767.0,
+      "avg_dollar_volume_10d": 577112756.0,
       "breakout_pct": 5.3
     },
     {
@@ -842,19 +842,19 @@
       "pullback_from_peak_pct": -4.5,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 773372408.0,
+      "avg_dollar_volume_10d": 786599509.0,
       "breakout_pct": 5.9
     },
     {
       "symbol": "DGX",
       "company": "Quest Diagnostics Incorporated",
       "exchange": "NYSE",
-      "market_cap": 29094545408,
-      "recent_close": 264.45,
+      "market_cap": 29105543168,
+      "recent_close": 264.55,
       "ma200": 219.98,
       "old_3y_high": 245.0,
       "old_3y_high_date": "2026-08-26",
-      "dist_from_old_high_pct": 7.9,
+      "dist_from_old_high_pct": 8.0,
       "first_breakout_date": "2026-09-15",
       "first_breakout_close": 247.08,
       "recent_window_peak_close": 269.43,
@@ -864,7 +864,7 @@
       "consolidation_high_close": 269.43,
       "consolidation_low_close": 254.74,
       "consolidation_range_pct": 5.8,
-      "consolidation_avg_close": 261.02,
+      "consolidation_avg_close": 261.03,
       "consolidation_avg_vs_old_high_pct": 6.5,
       "post_breakout_peak_close": 269.43,
       "post_breakout_peak_date": "2026-12-02",
@@ -872,8 +872,8 @@
       "pullback_from_peak_pct": -1.8,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 280385488.0,
-      "breakout_pct": 7.9
+      "avg_dollar_volume_10d": 280399208.0,
+      "breakout_pct": 8.0
     },
     {
       "symbol": "KO",
@@ -902,7 +902,7 @@
       "pullback_from_peak_pct": -4.7,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 2175343581.0,
+      "avg_dollar_volume_10d": 2177633365.0,
       "breakout_pct": 3.1
     },
     {
@@ -932,7 +932,7 @@
       "pullback_from_peak_pct": -0.5,
       "hold_days_met": 9,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 152970824.0,
+      "avg_dollar_volume_10d": 152973503.0,
       "breakout_pct": 4.6
     },
     {
@@ -962,7 +962,7 @@
       "pullback_from_peak_pct": -4.3,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 183224202.0,
+      "avg_dollar_volume_10d": 183224160.0,
       "breakout_pct": 2.5
     },
     {
@@ -992,7 +992,7 @@
       "pullback_from_peak_pct": -2.2,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 33571465.0,
+      "avg_dollar_volume_10d": 33652262.0,
       "breakout_pct": 2.1
     },
     {
@@ -1022,7 +1022,7 @@
       "pullback_from_peak_pct": -2.9,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 607186532.0,
+      "avg_dollar_volume_10d": 624582208.0,
       "breakout_pct": 5.3
     },
     {
@@ -1052,7 +1052,7 @@
       "pullback_from_peak_pct": -0.4,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 26785617.0,
+      "avg_dollar_volume_10d": 26932737.0,
       "breakout_pct": 6.6
     },
     {
@@ -1082,7 +1082,7 @@
       "pullback_from_peak_pct": -4.1,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 142812374.0,
+      "avg_dollar_volume_10d": 143068928.0,
       "breakout_pct": 4.8
     },
     {
@@ -1112,7 +1112,7 @@
       "pullback_from_peak_pct": -1.5,
       "hold_days_met": 8,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 77705913.0,
+      "avg_dollar_volume_10d": 77704504.0,
       "breakout_pct": 2.7
     },
     {
@@ -1142,7 +1142,7 @@
       "pullback_from_peak_pct": -0.3,
       "hold_days_met": 9,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 35233459.0,
+      "avg_dollar_volume_10d": 35234670.0,
       "breakout_pct": 3.8
     },
     {
@@ -1172,7 +1172,7 @@
       "pullback_from_peak_pct": -4.9,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 124241174.0,
+      "avg_dollar_volume_10d": 124615228.0,
       "breakout_pct": 3.5
     },
     {
@@ -1202,15 +1202,15 @@
       "pullback_from_peak_pct": -2.0,
       "hold_days_met": 9,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 68483787.0,
+      "avg_dollar_volume_10d": 68483445.0,
       "breakout_pct": 4.8
     },
     {
       "symbol": "MMM",
       "company": "3M Company",
       "exchange": "NYSE",
-      "market_cap": 98705686528,
-      "recent_close": 191.02,
+      "market_cap": 98679848960,
+      "recent_close": 190.97,
       "ma200": 163.64,
       "old_3y_high": 183.78,
       "old_3y_high_date": "2026-08-12",
@@ -1232,7 +1232,7 @@
       "pullback_from_peak_pct": -1.5,
       "hold_days_met": 8,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 660138139.0,
+      "avg_dollar_volume_10d": 664649565.0,
       "breakout_pct": 3.9
     },
     {
@@ -1262,7 +1262,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 240273961.0,
+      "avg_dollar_volume_10d": 240274981.0,
       "breakout_pct": 9.0
     },
     {
@@ -1292,7 +1292,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 8,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 173291562.0,
+      "avg_dollar_volume_10d": 173673863.0,
       "breakout_pct": 5.1
     },
     {
@@ -1322,7 +1322,7 @@
       "pullback_from_peak_pct": -0.3,
       "hold_days_met": 9,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 231094440.0,
+      "avg_dollar_volume_10d": 232091147.0,
       "breakout_pct": 7.2
     },
     {
@@ -1352,7 +1352,7 @@
       "pullback_from_peak_pct": 0.0,
       "hold_days_met": 10,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 118826898.0,
+      "avg_dollar_volume_10d": 118826848.0,
       "breakout_pct": 8.5
     },
     {
@@ -1382,7 +1382,7 @@
       "pullback_from_peak_pct": -2.2,
       "hold_days_met": 8,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 402127967.0,
+      "avg_dollar_volume_10d": 403782308.0,
       "breakout_pct": 5.4
     },
     {
@@ -1412,7 +1412,7 @@
       "pullback_from_peak_pct": -3.5,
       "hold_days_met": 7,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 394275497.0,
+      "avg_dollar_volume_10d": 394943333.0,
       "breakout_pct": 2.3
     },
     {
@@ -1442,7 +1442,7 @@
       "pullback_from_peak_pct": -3.6,
       "hold_days_met": 7,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 446724150.0,
+      "avg_dollar_volume_10d": 446722266.0,
       "breakout_pct": 3.3
     },
     {
@@ -1472,23 +1472,23 @@
       "pullback_from_peak_pct": -1.0,
       "hold_days_met": 8,
       "hold_days_total": 10,
-      "avg_dollar_volume_10d": 1478623326.0,
+      "avg_dollar_volume_10d": 1481128062.0,
       "breakout_pct": 7.5
     }
   ],
   "debug": {
     "momentum": {
-      "checked": 12762,
+      "checked": 12756,
       "market_cap_pass": 915,
       "history_pass": 896,
       "returns_pass": 896,
-      "rs_5d_pass": 202,
+      "rs_5d_pass": 201,
       "rs_20d_pass": 69,
       "high_52w_pass": 12,
       "final": 12
     },
     "breakout": {
-      "checked": 12762,
+      "checked": 12756,
       "market_cap_pass": 1353,
       "history_pass": 1329,
       "ma200_pass": 731,
@@ -1503,6 +1503,6 @@
       "final": 36
     },
     "failed_batches": 0,
-    "failed_symbols": 14
+    "failed_symbols": 19
   }
 }
