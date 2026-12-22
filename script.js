@@ -131,6 +131,10 @@ function getModeRows() {
     return [];
   }
 
+  if (currentMode === "rebound") {
+    return Array.isArray(dataStore.rebound_results) ? dataStore.rebound_results : [];
+  }
+
   if (currentMode === "breakout") {
     return Array.isArray(dataStore.breakout_results)
       ? dataStore.breakout_results
@@ -152,6 +156,7 @@ function getRules() {
   if (currentMode === "momentum") {
     return rules.momentum || rules;
   }
+  if (currentMode === "rebound") return rules.rebound || {};
 
   return rules.breakout_setup || {};
 }
@@ -174,11 +179,13 @@ function renderSummary() {
       : 0;
 
   const label =
+    currentMode === "rebound" ? "最新抗跌反彈候選股" :
     currentMode === "breakout"
       ? "最新符合條件突破蓄勢股"
       : "最新符合條件短炒強勢股";
 
   const count =
+    currentMode === "rebound" ? getModeRows().length :
     currentMode === "breakout"
       ? breakoutCount
       : momentumCount;
@@ -200,6 +207,31 @@ function renderSummary() {
 
 function renderRules() {
   const rules = getRules();
+
+  if (currentMode === "rebound") {
+    const market = dataStore?.rebound_market;
+    const bench = dataStore?.benchmark_symbol || "SPY";
+    const chips = [
+      `市值 ≥ ${formatMarketCap(rules.market_cap_min ?? 5000000000)}`,
+      `10日平均成交額 ≥ ${formatDollarVolume(rules.avg_dollar_volume_min ?? 20000000)}`,
+      `1年及2年均跑贏 ${bench}`,
+      `回調最大跌幅 ≤ 大市跌幅的 ${Number(rules.max_drawdown_ratio ?? 0.6) * 100}%`,
+      "MA200 向上",
+      `支撐距離 0～${rules.support_distance_pct ?? 5}%（WATCH 最遠 ${rules.watch_distance_pct ?? 8}%）`,
+      "支撐：MA50 / MA100 / MA200 / 前期平台",
+    ];
+    const marketText = market?.status === "ok"
+      ? `${bench} 回調：${market.peak_date} → ${market.trough_date}（${signedPct(market.drawdown_pct)}）；截至 ${market.latest_date} 從低位回升 ${formatPct(market.recovery_pct)}。`
+      : market?.status === "no_correction"
+      ? `最近 ${rules.market_lookback_days ?? 120} 個交易日未發現至少 ${rules.market_min_drawdown_pct ?? 5}% 回調，暫無反彈候選。`
+      : market?.status === "error" || market?.status === "insufficient_history"
+      ? "基準歷史資料暫時不足或讀取失敗，待下次更新。"
+      : "等待首次自動更新產生抗跌反彈資料。";
+    rulesCard.innerHTML = `<div class="rules-title">抗跌反彈條件</div>
+      <div class="rule-chips breakout-chips">${chips.map(x => `<span class="rule-chip rule-chip-breakout">${escapeHtml(x)}</span>`).join("")}</div>
+      <div class="rules-extra">${escapeHtml(marketText)}<br>READY＝測試支撐後收高於MA10及前3日收市，低位未再下移，且大市從低位回升至少 ${escapeHtml(rules.market_rebound_min_pct ?? 2)}%。回報以收市價計，並非含息總回報。</div>`;
+    return;
+  }
 
   if (currentMode === "breakout") {
     const excludeDays = Number(
@@ -358,7 +390,16 @@ function renderRules() {
 }
 
 function setSortOptions() {
-  if (currentMode === "breakout") {
+  if (currentMode === "rebound") {
+    sortSelect.innerHTML = `<option value="rebound_entry">按 Entry 狀態</option>
+      <option value="rebound_correction">按回調跑贏大市 ↓</option>
+      <option value="rebound_support">按最近支撐</option>
+      <option value="rebound_rs1">按跑贏SPY(1年) ↓</option>
+      <option value="rebound_rs2">按跑贏SPY(2年) ↓</option>
+      <option value="market_cap_desc">按市值 ↓</option>
+      <option value="symbol_asc">按代號 A→Z</option>`;
+    currentSort = "rebound_entry";
+  } else if (currentMode === "breakout") {
     sortSelect.innerHTML = `
       <option value="dist_old_abs_asc">
         按最接近舊3年高位
@@ -414,7 +455,13 @@ function setSortOptions() {
 }
 
 function renderTableHead() {
-  if (currentMode === "breakout") {
+  if (currentMode === "rebound") {
+    resultsHead.innerHTML = `<tr><th>代號</th><th>公司</th><th>市值</th><th>最近收市</th>
+      <th>Entry</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th>
+      <th>回調期間回報</th><th>期間最大回落</th><th>回調跑贏SPY</th>
+      <th>1年回報</th><th>跑贏SPY(1年)</th><th>2年回報</th><th>跑贏SPY(2年)</th>
+      <th>10日平均成交額</th></tr>`;
+  } else if (currentMode === "breakout") {
     resultsHead.innerHTML = `
       <tr>
         <th>代號</th>
@@ -456,6 +503,14 @@ function sortRows(rows, sortKey) {
   const cloned = [...rows];
 
   switch (sortKey) {
+    case "rebound_entry": return cloned.sort((a,b) => {
+      const order = {READY:0,SETUP:1,WATCH:2,FAILED:3};
+      return (order[a.entry] ?? 9) - (order[b.entry] ?? 9) || b.correction_rs_pct-a.correction_rs_pct;
+    });
+    case "rebound_correction": return cloned.sort((a,b)=>b.correction_rs_pct-a.correction_rs_pct);
+    case "rebound_support": return cloned.sort((a,b)=>Math.abs(a.support_distance_pct)-Math.abs(b.support_distance_pct));
+    case "rebound_rs1": return cloned.sort((a,b)=>b.rs_1y_pct-a.rs_1y_pct);
+    case "rebound_rs2": return cloned.sort((a,b)=>b.rs_2y_pct-a.rs_2y_pct);
     case "rs_20d_vs_spy_pct_desc":
       cloned.sort(
         (a, b) =>
@@ -729,6 +784,23 @@ function renderBreakoutRows(rows) {
     .join("");
 }
 
+function renderReboundRows(rows) {
+  const colors = {READY: ["#dcfce7","#166534"], SETUP:["#fef3c7","#92400e"], WATCH:["#e5e7eb","#374151"], FAILED:["#fee2e2","#991b1b"]};
+  const pctCell = value => `<td class="${pctClass(value)}">${signedPct(value)}</td>`;
+  return rows.map(r => {
+    const color = colors[r.entry] || colors.WATCH;
+    return `<tr><td class="symbol-cell">${escapeHtml(r.symbol)}</td>
+      <td class="company-cell">${escapeHtml(r.company)}</td>
+      <td><span class="badge ${marketCapBadgeClass(r.market_cap)}">${formatMarketCap(r.market_cap)}</span></td>
+      <td class="badge-price">${formatPrice(r.recent_close)}</td>
+      <td><span class="badge" style="background:${color[0]};color:${color[1]}">${escapeHtml(r.entry)}</span></td>
+      <td>${escapeHtml(r.support_type)}</td><td>${formatPrice(r.support_price)}</td>
+      ${pctCell(r.support_distance_pct)}${pctCell(r.correction_return_pct)}${pctCell(r.correction_worst_pct)}${pctCell(r.correction_rs_pct)}
+      ${pctCell(r.return_1y_pct)}${pctCell(r.rs_1y_pct)}${pctCell(r.return_2y_pct)}${pctCell(r.rs_2y_pct)}
+      <td>${formatDollarVolume(r.avg_dollar_volume_10d)}</td></tr>`;
+  }).join("");
+}
+
 function renderTable(rows) {
   resultsBody.innerHTML = "";
 
@@ -751,6 +823,7 @@ function renderTable(rows) {
     `顯示 ${rows.length} 隻`;
 
   resultsBody.innerHTML =
+    currentMode === "rebound" ? renderReboundRows(rows) :
     currentMode === "breakout"
       ? renderBreakoutRows(rows)
       : renderMomentumRows(rows);
@@ -807,7 +880,11 @@ function updateModeUI() {
     }
   );
 
-  if (
+  if (currentMode === "rebound") {
+    subtitle.textContent = "抗跌反彈｜長期相對強度、回調抗跌、支撐與反彈";
+    tableTitle.textContent = "抗跌反彈候選股";
+    tableHint.textContent = "READY：反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。訊號只供觀察，並非買賣指令。";
+  } else if (
     currentMode === "breakout"
   ) {
     const rules = getRules();

@@ -6,6 +6,7 @@ from io import StringIO
 import pandas as pd
 import requests
 from yahooquery import Ticker
+from rebound import build_market_context, build_rebound_row, public_market_context
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1562,6 +1563,18 @@ def build_results():
 
     momentum_rows = []
     breakout_rows = []
+    rebound_rows = []
+    rebound_rules = config.get("rebound")
+    rebound_market = {"status": "disabled"}
+    if rebound_rules:
+        try:
+            bh = Ticker(benchmark_symbol, asynchronous=False).history(period="3y", interval="1d")
+            bd = bh.reset_index()
+            bd["date"] = pd.to_datetime(bd["date"], utc=True).dt.tz_convert(None)
+            rebound_market = build_market_context(zip(bd["date"], bd["close"]), rebound_rules)
+        except Exception as e:
+            rebound_market = {"status": "error"}
+            print(f"Rebound benchmark error: {e}")
 
     failed_batches = 0
     failed_symbols = 0
@@ -1781,6 +1794,15 @@ def build_results():
                         breakout_row
                     )
 
+                if rebound_rules and rebound_market.get("status") == "ok":
+                    try:
+                        rebound_row = build_rebound_row(symbol, info, stock_hist.to_dict("records"),
+                                                        rebound_rules, rebound_market)
+                        if rebound_row:
+                            rebound_rows.append(rebound_row)
+                    except Exception as e:
+                        print(f"{symbol} rebound error: {e}")
+
             except Exception as e:
 
                 failed_symbols += 1
@@ -1833,6 +1855,9 @@ def build_results():
     # RESULTS
     # ========================================================
 
+    priority = {"READY": 0, "SETUP": 1, "WATCH": 2, "FAILED": 3}
+    rebound_rows.sort(key=lambda x: (priority[x["entry"]], -x["correction_rs_pct"],
+                                    abs(x["support_distance_pct"])))
     output = {
 
         "generated_at":
@@ -1872,8 +1897,12 @@ def build_results():
 
                 "old_high_price_source":
                     "close"
-            }
+            },
+            "rebound": rebound_rules or {}
         },
+
+        "rebound_market": public_market_context(rebound_market),
+        "rebound_results": rebound_rows,
 
         # 舊 frontend compatibility
         "results":
@@ -1940,6 +1969,8 @@ def build_results():
         f"Breakout results: "
         f"{len(breakout_rows)}"
     )
+
+    print(f"Rebound results: {len(rebound_rows)} ({rebound_market.get('status')})")
 
     print(
         f"\nSaved to: "
