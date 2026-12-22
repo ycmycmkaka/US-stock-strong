@@ -203,7 +203,7 @@ function renderRules() {
 
   if (currentMode === "breakout") {
     const excludeDays = Number(
-      rules.exclude_recent_trading_days ?? 30
+      rules.exclude_recent_trading_days ?? 60
     );
 
     const minPct = Number(
@@ -211,11 +211,11 @@ function renderRules() {
     );
 
     const maxPct = Number(
-      rules.latest_close_max_pct ?? 5
+      rules.latest_close_max_pct ?? 10
     );
 
     const breakoutWindow = Number(
-      rules.breakout_window_days ?? 30
+      rules.breakout_window_days ?? 60
     );
 
     const holdDays = Number(
@@ -223,7 +223,7 @@ function renderRules() {
     );
 
     const holdRequired = Number(
-      rules.hold_required_days ?? 8
+      rules.hold_required_days ?? 7
     );
 
     const maDays = Number(
@@ -810,14 +810,20 @@ function updateModeUI() {
   if (
     currentMode === "breakout"
   ) {
+    const rules = getRules();
+    const breakoutWindow = Number(rules.breakout_window_days ?? 60);
+    const holdDays = Number(rules.hold_days ?? 10);
+    const holdRequired = Number(rules.hold_required_days ?? 7);
+    const maDays = Number(rules.ma_days ?? 200);
+
     subtitle.textContent =
-      "突破蓄勢｜30日內突破舊3年高位、MA200、高位企穩及成交額";
+      `突破蓄勢｜${breakoutWindow}日內突破舊3年高位、MA${maDays}、高位企穩及成交額`;
 
     tableTitle.textContent =
       "突破蓄勢候選股";
 
     tableHint.textContent =
-      "重點：最近30日已收市突破舊頂，而且最近10日大部分時間企穩舊頂以上。";
+      `重點：最近${breakoutWindow}個交易日內至少1日收市突破舊頂，而且最近${holdDays}個交易日中至少${holdRequired}日收市企穩舊頂以上。`;
 
   } else {
 
