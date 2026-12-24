@@ -35,6 +35,14 @@
     "support_distance_pct": 5,
     "watch_distance_pct": 8,
     "support_touch_pct": 2,
-    "failed_distance_pct": 4
+    "failed_distance_pct": 4,
+    "strategy_version": 2,
+    "platform_days": 15,
+    "platform_range_max_pct": 8,
+    "platform_flat_max_pct": 2,
+    "platform_breakout_min_pct": 1,
+    "stock_pullback_min_pct": 3,
+    "stock_pullback_lookback_days": 20,
+    "rebound_min_pct": 1
   }
 }

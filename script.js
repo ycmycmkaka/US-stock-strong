@@ -132,7 +132,7 @@ function getModeRows() {
   }
 
   if (currentMode === "rebound") {
-    return Array.isArray(dataStore.rebound_results) ? dataStore.rebound_results : [];
+    return dataStore.rules?.rebound?.strategy_version === 2 && Array.isArray(dataStore.rebound_results) ? dataStore.rebound_results : [];
   }
 
   if (currentMode === "breakout") {
@@ -218,9 +218,11 @@ function renderRules() {
       `回調最大跌幅 ≤ 大市跌幅的 ${Number(rules.max_drawdown_ratio ?? 0.6) * 100}%`,
       "MA200 向上",
       `支撐距離 0～${rules.support_distance_pct ?? 5}%（WATCH 最遠 ${rules.watch_distance_pct ?? 8}%）`,
-      "支撐：MA50 / MA100 / MA200 / 前期平台",
+      "支撐：MA50 / MA100 / MA200 / 水平支撐 / 前期整固平台",
+      `個股最近 ${rules.stock_pullback_lookback_days ?? 20} 日內回調至少 ${rules.stock_pullback_min_pct ?? 3}%`,
+      `平台：${rules.platform_days ?? 15} 日橫行、波幅 ≤ ${rules.platform_range_max_pct ?? 8}%、突破後回踩`,
     ];
-    const marketText = market?.status === "ok"
+    const marketText = rules.strategy_version !== 2 ? "等待新版篩選完成；不顯示舊版候選股。" : market?.status === "ok"
       ? `${bench} 回調：${market.peak_date} → ${market.trough_date}（${signedPct(market.drawdown_pct)}）；截至 ${market.latest_date} 從低位回升 ${formatPct(market.recovery_pct)}。`
       : market?.status === "no_correction"
       ? `最近 ${rules.market_lookback_days ?? 120} 個交易日未發現至少 ${rules.market_min_drawdown_pct ?? 5}% 回調，暫無反彈候選。`
@@ -229,7 +231,7 @@ function renderRules() {
       : "等待首次自動更新產生抗跌反彈資料。";
     rulesCard.innerHTML = `<div class="rules-title">抗跌反彈條件</div>
       <div class="rule-chips breakout-chips">${chips.map(x => `<span class="rule-chip rule-chip-breakout">${escapeHtml(x)}</span>`).join("")}</div>
-      <div class="rules-extra">${escapeHtml(marketText)}<br>READY＝測試支撐後收高於MA10及前3日收市，低位未再下移，且大市從低位回升至少 ${escapeHtml(rules.market_rebound_min_pct ?? 2)}%。回報以收市價計，並非含息總回報。</div>`;
+      <div class="rules-extra">${escapeHtml(marketText)}<br>READY＝先回調並測試支撐，之後收高於MA10及前3日收市、由測試低位回升至少1%、低位未再下移，且大市從低位回升至少 ${escapeHtml(rules.market_rebound_min_pct ?? 2)}%。回報以收市價計，並非含息總回報。</div>`;
     return;
   }
 
@@ -457,7 +459,7 @@ function setSortOptions() {
 function renderTableHead() {
   if (currentMode === "rebound") {
     resultsHead.innerHTML = `<tr><th>代號</th><th>公司</th><th>市值</th><th>最近收市</th>
-      <th>Entry</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th>
+      <th>Entry</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th><th>支撐形成區間</th><th>平台波幅</th><th>平台突破日</th><th>支撐測試日</th><th>個股回調幅度</th>
       <th>回調期間回報</th><th>期間最大回落</th><th>回調跑贏SPY</th>
       <th>1年回報</th><th>跑贏SPY(1年)</th><th>2年回報</th><th>跑贏SPY(2年)</th>
       <th>10日平均成交額</th></tr>`;
@@ -795,7 +797,12 @@ function renderReboundRows(rows) {
       <td class="badge-price">${formatPrice(r.recent_close)}</td>
       <td><span class="badge" style="background:${color[0]};color:${color[1]}">${escapeHtml(r.entry)}</span></td>
       <td>${escapeHtml(r.support_type)}</td><td>${formatPrice(r.support_price)}</td>
-      ${pctCell(r.support_distance_pct)}${pctCell(r.correction_return_pct)}${pctCell(r.correction_worst_pct)}${pctCell(r.correction_rs_pct)}
+      ${pctCell(r.support_distance_pct)}
+      <td>${r.support_start_date ? escapeHtml(r.support_start_date + " ～ " + r.support_end_date) : "—"}</td>
+      <td>${r.platform_range_pct == null ? "—" : formatPct(r.platform_range_pct)}</td>
+      <td>${escapeHtml(r.platform_breakout_date || "—")}</td><td>${escapeHtml(r.support_test_date || "—")}</td>
+      <td>${r.stock_pullback_pct == null ? "—" : formatPct(r.stock_pullback_pct)}</td>
+      ${pctCell(r.correction_return_pct)}${pctCell(r.correction_worst_pct)}${pctCell(r.correction_rs_pct)}
       ${pctCell(r.return_1y_pct)}${pctCell(r.rs_1y_pct)}${pctCell(r.return_2y_pct)}${pctCell(r.rs_2y_pct)}
       <td>${formatDollarVolume(r.avg_dollar_volume_10d)}</td></tr>`;
   }).join("");
@@ -883,7 +890,7 @@ function updateModeUI() {
   if (currentMode === "rebound") {
     subtitle.textContent = "抗跌反彈｜長期相對強度、回調抗跌、支撐與反彈";
     tableTitle.textContent = "抗跌反彈候選股";
-    tableHint.textContent = "READY：反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。訊號只供觀察，並非買賣指令。";
+    tableHint.textContent = "READY：個股回調後反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。訊號只供觀察，並非買賣指令。";
   } else if (
     currentMode === "breakout"
   ) {

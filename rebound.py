@@ -63,15 +63,16 @@ def build_rebound_row(symbol, info, records, rules, market):
     bars = {}
     for r in records:
         d = str(r.get("date"))[:10]
-        c, low, volume = r.get("close"), r.get("low"), r.get("volume")
-        if all(finite(x) for x in (c, low, volume)) and 0 < float(low) <= float(c) and float(volume) >= 0:
-            bars[d] = (float(c), float(low), float(volume))
+        c, low, volume, high = r.get("close"), r.get("low"), r.get("volume"), r.get("high")
+        if all(finite(x) for x in (c, low, volume, high)) and 0 < float(low) <= float(c) <= float(high) and float(volume) >= 0:
+            bars[d] = (float(c), float(low), float(volume), float(high))
     dates = market["dates"]
     required = dates[-505:]
     if any(d not in bars for d in required):
         return None
     closes = [bars[d][0] for d in required]
     lows = [bars[d][1] for d in required]
+    highs = [bars[d][3] for d in required]
     close = closes[-1]
     returns = {str(n): pct(close, closes[-1-n]) for n in (63, 126, 252, 504)}
     rs = {k: v - market["returns"][k] for k, v in returns.items()}
@@ -93,54 +94,115 @@ def build_rebound_row(symbol, info, records, rules, market):
     if dv < rules["avg_dollar_volume_min"]:
         return None
 
-    # Prior horizontal support: at least two separated swing lows near one another.
-    pivots = [(i, lows[i]) for i in range(len(lows)-80, len(lows)-7)
+    # Require a recent individual-stock pullback from a prior high, not merely
+    # relative outperformance during the market correction.
+    lookback = int(rules.get("stock_pullback_lookback_days", 20))
+    pullback_min = float(rules.get("stock_pullback_min_pct", 3))
+    lookback_start = len(closes) - lookback
+    touch_start = len(closes) - 7
+    pullbacks = []
+    for i in range(touch_start, len(closes)):
+        peak_idx = max(range(lookback_start, i), key=lambda j: highs[j])
+        pullback = -pct(lows[i], highs[peak_idx])
+        if pullback >= pullback_min:
+            pullbacks.append((i, peak_idx, pullback))
+    if not pullbacks:
+        return None
+
+    # Horizontal support and a prior consolidation breakout are distinct.
+    pivots = [(i, lows[i]) for i in range(len(lows)-80, touch_start)
               if lows[i] == min(lows[i-3:i+4])]
-    supports = [(f"MA{n}", ma[n]) for n in (50, 100, 200)]
+    supports = [{"label": f"MA{n}", "level": ma[n]} for n in (50, 100, 200)]
     for j, (i, level) in enumerate(pivots):
-        similar = [v for k, v in pivots[:j] if i-k >= 5 and abs(pct(v, level)) <= 2]
+        similar = [(k, v) for k, v in pivots[:j]
+                   if i-k >= 5 and abs(pct(v, level)) <= 2]
         if similar:
-            supports.append(("前期平台", fmean([level] + similar)))
+            points = similar + [(i, level)]
+            supports.append({"label": "水平支撐", "level": fmean(v for k,v in points),
+                             "start": required[points[0][0]], "end": required[i],
+                             "formed_idx": i})
+    platform_days = int(rules.get("platform_days", 15))
+    max_range = float(rules.get("platform_range_max_pct", 8))
+    flat_max = float(rules.get("platform_flat_max_pct", 2))
+    breakout_min = float(rules.get("platform_breakout_min_pct", 1))
+    for end in range(len(closes)-80+platform_days, touch_start):
+        start = end - platform_days
+        bottom, top = min(lows[start:end]), max(highs[start:end])
+        width = pct(top, bottom)
+        if width > max_range:
+            continue
+        if abs(pct(fmean(closes[end-5:end]), fmean(closes[start:start+5]))) > flat_max:
+            continue
+        # Two separated local troughs near the platform floor (within 2%).
+        points = [(i,v) for i,v in pivots if start <= i < end and pct(v,bottom) <= 2]
+        if not any(j-i >= 5 and abs(pct(v2,v1)) <= 2
+                   for i,v1 in points for j,v2 in points if j > i):
+            continue
+        breakout = next((i for i in range(end, touch_start)
+                         if pct(closes[i], top) >= breakout_min), None)
+        if breakout is None:
+            continue
+        supports.append({"label": "前期整固平台", "level": top,
+                         "start": required[start], "end": required[end-1],
+                         "range_pct": round(width,2), "breakout_date": required[breakout],
+                         "formed_idx": breakout})
+
     possible = []
     touch = rules["support_touch_pct"]
-    for label, level in supports:
+    for support in supports:
+        label, level = support["label"], support["level"]
         distance = pct(close, level)
         if distance < -rules["failed_distance_pct"] or distance > rules["watch_distance_pct"]:
             continue
-        # MA touch uses its value at each historical session, not today's MA.
-        recent_low_offsets = []
-        for offset in range(0, 7):
-            end = len(closes)-offset
-            day_level = fmean(closes[end-int(label[2:]):end]) if label.startswith("MA") else level
-            recent_low_offsets.append(pct(lows[end-1], day_level))
-        touched = any(-rules["failed_distance_pct"] <= x <= touch for x in recent_low_offsets)
+        touches = []
+        for i, peak_idx, pullback in pullbacks:
+            # The support must already exist before the stock retreats to it.
+            if peak_idx < support.get("formed_idx", -1):
+                continue
+            day_level = fmean(closes[i+1-int(label[2:]):i+1]) if label.startswith("MA") else level
+            offset = pct(lows[i], day_level)
+            if (-rules["failed_distance_pct"] <= offset <= touch
+                    and pct(highs[peak_idx], day_level) >= pullback_min):
+                touches.append((i, pullback))
+        # For a prior breakout platform, require proof of a post-breakout retest.
+        if label == "前期整固平台" and not touches:
+            continue
+        touch_idx = min(touches, key=lambda p: (lows[p[0]], -p[0]))[0] if touches else None
+        tested_pullback = next((p for i,p in touches if i == touch_idx), None)
         broken = distance < -touch
         if broken:
-            if not touched:
+            if touch_idx is None:
                 continue
             status = "FAILED"
-        elif distance < 0:
+        elif distance < 0 or touch_idx is None or distance > rules["support_distance_pct"]:
             status = "WATCH"
-        elif not touched or distance > rules["support_distance_pct"]:
-            status = "WATCH"
-        elif (close > ma[10] and close > max(closes[-4:-1])
-              and min(lows[-3:]) >= min(lows[-7:-3])
+        elif (touch_idx < len(closes)-1
+              and close > ma[10] and close > max(closes[-4:-1])
+              and min(lows[touch_idx:]) >= lows[touch_idx]
+              and pct(close, lows[touch_idx]) >= rules.get("rebound_min_pct", 1)
               and market["recovery_pct"] >= rules["market_rebound_min_pct"]):
             status = "READY"
         else:
             status = "SETUP"
-        possible.append((status, label, level, distance))
+        possible.append((status, support, distance, touch_idx, tested_pullback))
     if not possible:
         return None
-    # Prefer confirmed support, then nearest; flag failed only if no intact support.
     priorities = {"READY": 0, "SETUP": 1, "WATCH": 2, "FAILED": 3}
-    status, label, level, distance = min(possible, key=lambda v: (priorities[v[0]], abs(v[3])))
+    # Prefer equivalent verified platform levels, then nearest support.
+    status, support, distance, touch_idx, tested_pullback = min(
+        possible, key=lambda v: (priorities[v[0]], 0 if v[1]["label"] == "前期整固平台" else 1,
+                                 abs(v[2])))
+    label, level = support["label"], support["level"]
     return {
         "symbol": symbol, "company": info.get("shortName") or info.get("longName") or symbol,
         "exchange": info.get("exchangeName") or info.get("fullExchangeName") or "",
         "market_cap": float(cap), "recent_close": round(close, 2),
         "entry": status, "support_type": label, "support_price": round(level, 2),
         "support_distance_pct": round(distance, 2),
+        "support_start_date": support.get("start"), "support_end_date": support.get("end"),
+        "platform_range_pct": support.get("range_pct"), "platform_breakout_date": support.get("breakout_date"),
+        "support_test_date": required[touch_idx] if touch_idx is not None else None,
+        "stock_pullback_pct": round(tested_pullback if tested_pullback is not None else max(p for i,j,p in pullbacks), 2),
         "correction_return_pct": round(correction, 2),
         "correction_worst_pct": round(worst, 2),
         "correction_rs_pct": round(correction-market["drawdown_pct"], 2),
