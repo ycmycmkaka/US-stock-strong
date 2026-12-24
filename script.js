@@ -17,6 +17,127 @@ const tableHint = document.getElementById("tableHint");
 const subtitle = document.getElementById("subtitle");
 const tabs = [...document.querySelectorAll(".tab")];
 
+// Local display preference only. Shared across tabs on this site, not sent to GitHub.
+const EXCLUSION_KEY = "us-stock-strong:excluded-symbols:v1";
+const excludeForm = document.getElementById("excludeForm");
+const excludeInput = document.getElementById("excludeInput");
+const excludeStatus = document.getElementById("excludeStatus");
+const excludeSummary = document.getElementById("excludeSummary");
+const excludeList = document.getElementById("excludeList");
+let excludedSymbols = new Set();
+
+function normalizeSymbol(value) {
+  return String(value ?? "").trim().toUpperCase();
+}
+
+function validSymbol(value) {
+  return /^[A-Z0-9][A-Z0-9.-]{0,14}$/.test(value);
+}
+
+function isExcluded(row) {
+  return excludedSymbols.has(normalizeSymbol(row.symbol));
+}
+
+function updateExclusionStatus(message, error = false) {
+  excludeStatus.textContent = message;
+  excludeStatus.dataset.error = String(error);
+}
+
+function readExcluded() {
+  try {
+    const raw = localStorage.getItem(EXCLUSION_KEY);
+    const values = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(values)) throw new Error("Invalid saved list");
+    excludedSymbols = new Set(values.map(normalizeSymbol).filter(validSymbol));
+    return true;
+  } catch (_) {
+    updateExclusionStatus("目前無法讀取已儲存名單；請檢查瀏覽器網站資料設定。", true);
+    return false;
+  }
+}
+
+function persistExcluded() {
+  try {
+    localStorage.setItem(EXCLUSION_KEY, JSON.stringify([...excludedSymbols].sort()));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function renderExcluded() {
+  const symbols = [...excludedSymbols].sort();
+  excludeSummary.textContent = `查看／恢復已排除股票（${symbols.length} 隻）`;
+  excludeList.replaceChildren();
+  if (!symbols.length) {
+    const empty = document.createElement("span");
+    empty.className = "exclude-hint";
+    empty.textContent = "未有排除股票。";
+    excludeList.append(empty);
+    return;
+  }
+  for (const symbol of symbols) {
+    const chip = document.createElement("span");
+    chip.className = "exclude-chip";
+    chip.textContent = symbol;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "exclude-restore";
+    button.textContent = "恢復";
+    button.setAttribute("aria-label", `恢復顯示 ${symbol}`);
+    button.addEventListener("click", () => {
+      excludedSymbols.delete(symbol);
+      const saved = persistExcluded();
+      updateExclusionStatus(saved ? `已恢復 ${symbol}；符合篩選條件時會重新顯示。` : "已在本次頁面恢復，但無法儲存至瀏覽器。", !saved);
+      refreshExclusion();
+    });
+    chip.append(button);
+    excludeList.append(chip);
+  }
+}
+
+function refreshExclusion() {
+  renderExcluded();
+  if (dataStore) renderSummary();
+  applySearchAndSort();
+}
+
+excludeForm.addEventListener("submit", event => {
+  event.preventDefault();
+  // Support multiple tickers separated by spaces/commas/Chinese list punctuation.
+  const codes = [...new Set(excludeInput.value.split(/[\s,，、;；]+/).map(normalizeSymbol).filter(Boolean))];
+  if (!codes.length) {
+    updateExclusionStatus("請輸入至少一個股票代號。", true);
+    return;
+  }
+  const invalid = codes.filter(code => !validSymbol(code));
+  if (invalid.length) {
+    updateExclusionStatus(`無效代號：${invalid.join("、")}；請輸入股票代號而非公司名或網址。`, true);
+    return;
+  }
+  const added = codes.filter(code => !excludedSymbols.has(code));
+  if (!added.length) {
+    updateExclusionStatus("已在排除名單中。");
+    return;
+  }
+  for (const code of added) excludedSymbols.add(code);
+  const saved = persistExcluded();
+  excludeInput.value = "";
+  updateExclusionStatus(saved ? `已排除 ${added.join("、")}。` : "已在本次頁面排除，但無法儲存至瀏覽器。", !saved);
+  refreshExclusion();
+});
+
+readExcluded();
+renderExcluded();
+
+window.addEventListener("storage", event => {
+  if (event.key === EXCLUSION_KEY || event.key === null) {
+    if (readExcluded()) updateExclusionStatus("");
+    refreshExclusion();
+  }
+});
+
+
 function formatMarketCap(value) {
   const n = Number(value);
 
@@ -164,31 +285,15 @@ function getRules() {
 function renderSummary() {
   const updated = dataStore?.generated_at || "Unknown";
 
-  const momentumCount =
-    Array.isArray(dataStore?.momentum_results)
-      ? dataStore.momentum_results.length
-      : (
-          Array.isArray(dataStore?.results)
-            ? dataStore.results.length
-            : 0
-        );
-
-  const breakoutCount =
-    Array.isArray(dataStore?.breakout_results)
-      ? dataStore.breakout_results.length
-      : 0;
-
   const label =
     currentMode === "rebound" ? "最新抗跌反彈候選股" :
     currentMode === "breakout"
       ? "最新符合條件突破蓄勢股"
       : "最新符合條件短炒強勢股";
 
-  const count =
-    currentMode === "rebound" ? getModeRows().length :
-    currentMode === "breakout"
-      ? breakoutCount
-      : momentumCount;
+  const modeRows = getModeRows();
+  const hiddenCount = modeRows.filter(isExcluded).length;
+  const count = modeRows.length - hiddenCount;
 
   summaryCard.innerHTML = `
     <div class="summary-label">
@@ -198,6 +303,7 @@ function renderSummary() {
     <div class="summary-count">
       ${count} 隻
     </div>
+    ${hiddenCount ? `<div class="summary-updated">原有 ${modeRows.length} 隻 · 已排除 ${hiddenCount} 隻</div>` : ""}
 
     <div class="summary-updated">
       最後更新：${escapeHtml(updated)}
@@ -836,6 +942,11 @@ function renderReboundRows(rows) {
 
 function renderTable(rows) {
   resultsBody.innerHTML = "";
+  const hiddenCount = allRows.filter(isExcluded).length;
+  const countSuffix = hiddenCount ? `（已排除 ${hiddenCount} 隻）` : "";
+  emptyState.textContent = allRows.length > 0 && hiddenCount === allRows.length
+    ? "符合條件股票已全部排除，可在排除名單恢復顯示。"
+    : "暫時冇符合條件股票。";
 
   if (!rows.length) {
     emptyState.classList.remove(
@@ -843,7 +954,7 @@ function renderTable(rows) {
     );
 
     countText.textContent =
-      "顯示 0 隻";
+      "顯示 0 隻" + countSuffix;
 
     return;
   }
@@ -853,7 +964,7 @@ function renderTable(rows) {
   );
 
   countText.textContent =
-    `顯示 ${rows.length} 隻`;
+    `顯示 ${rows.length} 隻${countSuffix}`;
 
   resultsBody.innerHTML =
     currentMode === "rebound" ? renderReboundRows(rows) :
@@ -871,6 +982,7 @@ function applySearchAndSort() {
   filteredRows =
     allRows.filter(
       row => {
+        if (isExcluded(row)) return false;
         if (!keyword) {
           return true;
         }
