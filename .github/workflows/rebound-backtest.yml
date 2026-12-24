@@ -1,0 +1,241 @@
+name: Backtest rebound exits
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Replay historical READY signals
+        shell: bash
+        run: |
+          python - <<'PYTHON'
+          """Replay rebound READY signals with fixed OCO exits, no time stop."""
+          import csv
+          import json
+          import math
+          import os
+          import statistics
+          from collections import Counter
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          
+          COMBOS = [(0.07, 0.20), (0.07, 0.22), (0.075, 0.20), (0.075, 0.22)]
+          
+          def simulate(symbol, bars, signals, dates, stop, target):
+              """bars aligned to benchmark sessions; None indicates missing data."""
+              trades = []
+              next_free = 0
+              for sig in signals:
+                  entry_i = sig + 1
+                  if entry_i < next_free or entry_i >= len(bars):
+                      continue
+                  if bars[entry_i] is None:
+                      continue
+                  entry = bars[entry_i]["open"]
+                  sl, tp = entry * (1-stop), entry * (1+target)
+                  end, exit_price, status, ambiguous = entry_i, entry, "OPEN", False
+                  for i in range(entry_i, len(bars)):
+                      b = bars[i]
+                      if b is None:
+                          status = "DATA_GAP"
+                          break
+                      end, exit_price = i, b["close"]
+                      # Overnight gaps take precedence. Stop-market gaps fill at open;
+                      # sell limit gaps use the limit price conservatively.
+                      if b["open"] <= sl:
+                          exit_price, status = b["open"], "STOP"
+                      elif b["open"] >= tp:
+                          exit_price, status = tp, "TARGET"
+                      elif b["low"] <= sl and b["high"] >= tp:
+                          exit_price, status, ambiguous = sl, "STOP", True
+                      elif b["low"] <= sl:
+                          exit_price, status = sl, "STOP"
+                      elif b["high"] >= tp:
+                          exit_price, status = tp, "TARGET"
+                      if status != "OPEN":
+                          break
+                  next_free = end + 1 if status in ("STOP", "TARGET") else len(bars)
+                  trades.append({"symbol": symbol, "stop_pct": stop*100, "target_pct": target*100,
+                                 "signal_date": dates[sig], "entry_date": dates[entry_i],
+                                 "last_date": dates[end], "entry": entry, "last_price": exit_price,
+                                 "status": status, "return_pct": (exit_price/entry-1)*100,
+                                 "sessions": end-entry_i+1, "both_touched": ambiguous})
+              return trades
+          
+          def self_test():
+              def bar(o, h, l, c):
+                  return dict(open=o,high=h,low=l,close=c)
+              d = list("abcd")
+              base = bar(100, 101, 99, 100)
+              for b, status, price in [
+                  (bar(100, 123, 90, 110), "STOP", 92.5),
+                  (bar(85, 90, 83, 88), "STOP", 85),
+                  (bar(125, 126, 123, 125), "TARGET", 122),
+                  (bar(100, 123, 96, 120), "TARGET", 122),
+                  (bar(100, 110, 96, 108), "OPEN", 108),
+                  (None, "DATA_GAP", 100)
+              ]:
+                  t = simulate("X", [base,base,b], [0], d[:3], .075, .22)[0]
+                  assert t["status"] == status and math.isclose(t["last_price"],price), t
+              # signal after previous entry not allowed while open.
+              assert len(simulate("X", [base]*4, [0,1,2], d, .075,.22)) == 1
+              print("Exit logic tests passed.", flush=True)
+          
+          def main():
+              import pandas as pd
+              from yahooquery import Ticker
+              from rebound import build_market_context, build_rebound_row
+              from update_data import fetch_us_symbols
+          
+              cfg = json.loads(Path("config.json").read_text())
+              rules = cfg["rebound"]
+              symbol = cfg.get("benchmark_symbol","SPY")
+              today = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
+              def normalize(hist):
+                  if not hasattr(hist, "reset_index"):
+                      raise ValueError("Missing history")
+                  df = hist.reset_index()
+                  df["date"] = pd.to_datetime(df["date"], utc=True).dt.strftime("%Y-%m-%d")
+                  return df[df["date"] < today].drop_duplicates(["symbol","date"],keep="last").sort_values("date")
+              bm = normalize(Ticker(symbol, asynchronous=False).history(period="5y", interval="1d"))
+              bm = bm[(bm["symbol"]==symbol) & (bm["close"]>0)]
+              dates = bm["date"].tolist()
+              prices = list(zip(dates,bm["close"].tolist()))
+              if len(dates)<750:
+                  raise RuntimeError("Insufficient benchmark history")
+              contexts = {}
+              for i in range(504,len(dates)):
+                  m = build_market_context(prices[:i+1], rules)
+                  if m["status"] == "ok" and m["recovery_pct"] >= rules["market_rebound_min_pct"]:
+                      contexts[i] = m
+              if not contexts:
+                  raise RuntimeError("No qualifying market correction in history")
+              print(f"Benchmark {dates[0]} to {dates[-1]}; {len(contexts)} eligible signal sessions", flush=True)
+              symbols = sorted(set(fetch_us_symbols()["Symbol"].astype(str)) - {symbol})
+              trades = []
+              stats = Counter(listed=len(symbols))
+              failures = []
+              for start in range(0,len(symbols),80):
+                  batch = symbols[start:start+80]
+                  try:
+                      ticker = Ticker(batch, asynchronous=True, max_workers=8)
+                      info = ticker.price
+                      if not isinstance(info,dict):
+                          raise ValueError("Missing price metadata")
+                      eligible = []
+                      for s in batch:
+                          p = info.get(s)
+                          if not isinstance(p,dict):
+                              stats["metadata_missing"] += 1
+                              continue
+                          cap = p.get("marketCap")
+                          if isinstance(cap,(float,int)) and math.isfinite(cap) and cap >= rules["market_cap_min"]:
+                              eligible.append(s)
+                          elif not isinstance(cap,(float,int)) or not math.isfinite(cap):
+                              stats["metadata_missing"] += 1
+                      stats["cap_eligible"] += len(eligible)
+                      if not eligible:
+                          continue
+                      h = normalize(Ticker(eligible, asynchronous=True,max_workers=8).history(period="5y",interval="1d"))
+                      groups = dict(tuple(h.groupby("symbol")))
+                  except Exception as exc:
+                      failures.append(f"batch {start}: {type(exc).__name__}: {exc}")
+                      stats["failed_batches"] += 1
+                      continue
+                  for s in eligible:
+                      if s not in groups:
+                          stats["history_missing"] += 1
+                          continue
+                      try:
+                          df = groups[s].set_index("date").reindex(dates)
+                          keys = ["open","high","low","close","volume"]
+                          a = df[keys].apply(pd.to_numeric, errors="coerce")
+                          valid = (a.notna().all(axis=1) & (a["low"]>0) & (a["open"]>=a["low"]) &
+                                   (a["open"]<=a["high"]) & (a["close"]>=a["low"]) &
+                                   (a["close"]<=a["high"]) & (a["volume"]>=0))
+                          if not valid.rolling(505).sum().eq(505).any():
+                              stats["insufficient_history"] += 1
+                              continue
+                          stats["tested_symbols"] += 1
+                          bars = [dict(date=d,**r) if ok else None
+                                  for d,r,ok in zip(dates,a.to_dict("records"),valid.tolist())]
+                          c = a["close"]
+                          ret1 = (c/c.shift(252)-1)*100
+                          ret2 = (c/c.shift(504)-1)*100
+                          ma200 = c.rolling(200).mean()
+                          filt = (valid.rolling(505).sum().eq(505) & (c>c.rolling(10).mean()) &
+                                  (c>c.shift(1).rolling(3).max()) & (ma200>ma200.shift(20)) &
+                                  ((c*a["volume"]).rolling(10).mean()>=rules["avg_dollar_volume_min"])).to_numpy()
+                          r1,r2 = ret1.to_numpy(),ret2.to_numpy()
+                          signals=[]
+                          prev = -2
+                          for i,m in contexts.items():
+                              if not filt[i] or r1[i]-m["returns"]["252"]<rules["long_rs_min_pct"] or r2[i]-m["returns"]["504"]<rules["long_rs_min_pct"]:
+                                  continue
+                              row=build_rebound_row(s,info[s],bars[i-504:i+1],rules,m)
+                              if row and row["entry"]=="READY":
+                                  if prev!=i-1:
+                                      signals.append(i)
+                                  prev=i
+                          stats["ready_signals"] += len(signals)
+                          if signals:
+                              stats["signal_symbols"] += 1
+                          for stop,target in COMBOS:
+                              trades.extend(simulate(s,bars,signals,dates,stop,target))
+                      except Exception as exc:
+                          stats["symbol_errors"]+=1
+                          failures.append(f"{s}: {type(exc).__name__}: {exc}")
+                  print(f"Processed {min(start+80,len(symbols))}/{len(symbols)}; tested {stats['tested_symbols']}; signals {stats['ready_signals']}", flush=True)
+              if not trades:
+                  raise RuntimeError(f"No trades; coverage={dict(stats)}; failures={failures[:8]}")
+              out=Path("backtest-output")
+              out.mkdir(exist_ok=True)
+              with (out/"trades.csv").open("w",newline="") as f:
+                  w=csv.DictWriter(f,fieldnames=trades[0].keys()); w.writeheader(); w.writerows(trades)
+              (out/"coverage.json").write_text(json.dumps({"coverage":dict(stats),"errors":failures},indent=2))
+              lines=["# Rebound fixed-exit backtest — no time stop",
+                     f"Benchmark history: {dates[0]} to {dates[-1]}; signal period: {dates[504]} to {dates[-1]}.",
+                     "Universe: current US-listed symbols and **current** market cap >= $5B (survivorship and historical-cap bias).",
+                     "READY replayed from past-only prices; enter next session open on a new READY spell; one position per symbol per variant. No forced time exit.",
+                     "Stops gap through to open; target gaps credited only at target; same-day both touched = stop first. Fees, dividends, additional slippage omitted. Daily OHLC cannot identify intraday order.",
+                     "Open positions are marked to last close, not classified as wins or losses. Data gaps separately censored. No portfolio allocation or leverage assumed.",
+                     f"Coverage: `{dict(stats)}`",
+                     "|Stop|Target|Trades|Target hit|Stop hit|Open|Data gap|Target % closed|Avg closed return|Median closed days|Avg open MTM|Both touched|",
+                     "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+              for stop,target in COMBOS:
+                  t=[r for r in trades if math.isclose(r["stop_pct"],stop*100) and math.isclose(r["target_pct"],target*100)]
+                  wins=[r for r in t if r["status"]=="TARGET"]
+                  losses=[r for r in t if r["status"]=="STOP"]
+                  opened=[r for r in t if r["status"]=="OPEN"]
+                  gaps=[r for r in t if r["status"]=="DATA_GAP"]
+                  closed=wins+losses
+                  rate=f"{len(wins)/len(closed)*100:.1f}%" if closed else "n/a"
+                  mean=f"{statistics.mean(r['return_pct'] for r in closed):.2f}%" if closed else "n/a"
+                  days=f"{statistics.median(r['sessions'] for r in closed):.1f}" if closed else "n/a"
+                  mtm=f"{statistics.mean(r['return_pct'] for r in opened):.2f}%" if opened else "n/a"
+                  lines.append(f"|{stop*100:g}%|{target*100:g}%|{len(t)}|{len(wins)}|{len(losses)}|{len(opened)}|{len(gaps)}|{rate}|{mean}|{days}|{mtm}|{sum(r['both_touched'] for r in t)}|")
+              report="\n\n".join(lines[:7])+"\n\n"+"\n".join(lines[7:])+"\n"
+              (out/"summary.md").write_text(report)
+              print(report,flush=True)
+              if os.getenv("GITHUB_STEP_SUMMARY"):
+                  with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f: f.write(report)
+          
+          if __name__=="__main__":
+              self_test()
+              main()
+          PYTHON
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: rebound-backtest
+          path: backtest-output/
+          if-no-files-found: error
