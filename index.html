@@ -5,6 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>US Stock Strength & Breakout Scanner</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .exclude-card {margin: 14px 0; padding: 15px 18px;}
+    .exclude-top {display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px;}
+    .exclude-title {font-size:15px; font-weight:750; margin:0; color:inherit;}
+    .exclude-form {display:flex; align-items:center; flex:1 1 285px; gap:8px; margin:0;}
+    .exclude-form input {flex:1; min-width:100px; width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:9px; font:inherit; background:white; color:#182438;}
+    .exclude-add {border:0; background:#1d4ed8; color:white; white-space:nowrap; border-radius:9px; padding:10px 14px; font:inherit; font-weight:650; cursor:pointer;}
+    .exclude-card summary {cursor:pointer; color:#1d4ed8; font-weight:650; font-size:14px; padding:8px 0 0;}
+    .exclude-list {display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center;}
+    .exclude-chip {display:inline-flex; align-items:center; gap:8px; border:1px solid #dbe3ee; border-radius:8px; background:#f1f5f9; padding:5px 8px; font-size:13px; color:#182438; font-weight:650;}
+    .exclude-restore {background:white; color:#1d4ed8; border:1px solid #cbd5e1; border-radius:6px; padding:4px 7px; font:inherit; font-weight:500; cursor:pointer;}
+    .exclude-hint,.exclude-status {font-size:12px; color:#64748b; margin:6px 0 0;}
+    .exclude-status[data-error="true"] {color:#b91c1c;}
+    .exclude-status:empty {display:none;}
+    @media(max-width:560px){.exclude-card{padding:12px;}.exclude-form{flex-basis:100%;}}
+  </style>
 </head>
 <body>
   <div class="page">
@@ -26,6 +42,22 @@
     <section class="toolbar">
       <input id="searchInput" type="search" placeholder="搜尋股票代號 / 公司名" />
       <select id="sortSelect"></select>
+    </section>
+
+    <section class="rules-card exclude-card" aria-labelledby="excludeTitle">
+      <div class="exclude-top">
+        <h2 id="excludeTitle" class="exclude-title">排除股票名單</h2>
+        <form id="excludeForm" class="exclude-form">
+          <input id="excludeInput" type="text" placeholder="輸入代號，例如 AAPL、TSLA" aria-label="要排除的股票代號" autocomplete="off" spellcheck="false" />
+          <button type="submit" class="exclude-add">加入排除</button>
+        </form>
+      </div>
+      <p class="exclude-hint">三個分頁共用；排除名單儲存在目前瀏覽器，清除網站資料或換裝置後可能需要重新設定。</p>
+      <p id="excludeStatus" class="exclude-status" role="status" aria-live="polite"></p>
+      <details id="excludeReview">
+        <summary id="excludeSummary">查看／恢復已排除股票（0 隻）</summary>
+        <div id="excludeList" class="exclude-list"></div>
+      </details>
     </section>
 
     <section class="rules-card" id="rulesCard"></section>
@@ -50,6 +82,6 @@
     </section>
   </div>
 
-  <script src="script.js?v=20261224-rebound-score1"></script>
+  <script src="script.js?v=20261224-exclusion1"></script>
 </body>
 </html>
