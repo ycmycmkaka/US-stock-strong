@@ -231,7 +231,7 @@ function renderRules() {
       : "等待首次自動更新產生抗跌反彈資料。";
     rulesCard.innerHTML = `<div class="rules-title">抗跌反彈條件</div>
       <div class="rule-chips breakout-chips">${chips.map(x => `<span class="rule-chip rule-chip-breakout">${escapeHtml(x)}</span>`).join("")}</div>
-      <div class="rules-extra">${escapeHtml(marketText)}<br>READY＝先回調並測試支撐，之後收高於MA10及前3日收市、由測試低位回升至少1%、低位未再下移，且大市從低位回升至少 ${escapeHtml(rules.market_rebound_min_pct ?? 2)}%。回報以收市價計，並非含息總回報。</div>`;
+      <div class="rules-extra">${escapeHtml(marketText)}<br>READY＝先回調並測試支撐，之後收高於MA10及前3日收市、由測試低位回升至少1%、低位未再下移，且大市從低位回升至少 ${escapeHtml(rules.market_rebound_min_pct ?? 2)}%。回報以收市價計，並非含息總回報。<br>短炒評分（試驗版）：反彈RS 25分、阻力空間25分、ATR波幅20分、支撐與Entry 15分、RVOL 10分、長期RS 5分。只作排序，不改原有入圍條件，未經回測驗證，不等於勝率。<br>阻力：最近505個交易日已確認的上方波段高位；近2年新高20分（非歷史新高），未能確認或資料不足12.5分。ATR(14)採用Wilder算法；RVOL以最近收市日成交量除之前20日平均。止蝕、止賺只按收市價模擬，實際成交需重算。</div>`;
     return;
   }
 
@@ -393,7 +393,8 @@ function renderRules() {
 
 function setSortOptions() {
   if (currentMode === "rebound") {
-    sortSelect.innerHTML = `<option value="rebound_entry">按 Entry 狀態</option>
+    sortSelect.innerHTML = `<option value="rebound_entry">按 Entry 狀態＋短炒評分 ↓</option>
+      <option value="rebound_score">按短炒評分 ↓</option>
       <option value="rebound_correction">按回調跑贏大市 ↓</option>
       <option value="rebound_support">按最近支撐</option>
       <option value="rebound_rs1">按跑贏SPY(1年) ↓</option>
@@ -459,7 +460,7 @@ function setSortOptions() {
 function renderTableHead() {
   if (currentMode === "rebound") {
     resultsHead.innerHTML = `<tr><th>代號</th><th>公司</th><th>市值</th><th>最近收市</th>
-      <th>Entry</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th><th>支撐形成區間</th><th>平台波幅</th><th>平台突破日</th><th>支撐測試日</th><th>個股回調幅度</th>
+      <th>Entry</th><th>短炒評分 /100</th><th>反彈跑贏SPY /25</th><th>阻力空間 /25</th><th>ATR(14)% /20</th><th>支撐評分 /15</th><th>RVOL /10</th><th>長期RS /5</th><th>參考止蝕 -7.5%</th><th>參考止賺 +22%</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th><th>支撐形成區間</th><th>平台波幅</th><th>平台突破日</th><th>支撐測試日</th><th>個股回調幅度</th>
       <th>回調期間回報</th><th>期間最大回落</th><th>回調跑贏SPY</th>
       <th>1年回報</th><th>跑贏SPY(1年)</th><th>2年回報</th><th>跑贏SPY(2年)</th>
       <th>10日平均成交額</th></tr>`;
@@ -505,9 +506,10 @@ function sortRows(rows, sortKey) {
   const cloned = [...rows];
 
   switch (sortKey) {
+    case "rebound_score": return cloned.sort((a,b) => (b.short_score ?? -1) - (a.short_score ?? -1) || b.correction_rs_pct-a.correction_rs_pct);
     case "rebound_entry": return cloned.sort((a,b) => {
       const order = {READY:0,SETUP:1,WATCH:2,FAILED:3};
-      return (order[a.entry] ?? 9) - (order[b.entry] ?? 9) || b.correction_rs_pct-a.correction_rs_pct;
+      return (order[a.entry] ?? 9) - (order[b.entry] ?? 9) || (b.short_score ?? -1) - (a.short_score ?? -1) || b.correction_rs_pct-a.correction_rs_pct;
     });
     case "rebound_correction": return cloned.sort((a,b)=>b.correction_rs_pct-a.correction_rs_pct);
     case "rebound_support": return cloned.sort((a,b)=>Math.abs(a.support_distance_pct)-Math.abs(b.support_distance_pct));
@@ -789,13 +791,37 @@ function renderBreakoutRows(rows) {
 function renderReboundRows(rows) {
   const colors = {READY: ["#dcfce7","#166534"], SETUP:["#fef3c7","#92400e"], WATCH:["#e5e7eb","#374151"], FAILED:["#fee2e2","#991b1b"]};
   const pctCell = value => `<td class="${pctClass(value)}">${signedPct(value)}</td>`;
+  const metric = (value, score, max, suffix="") => {
+    const v = value == null ? (score == null ? "—" : "") : escapeHtml(value + suffix);
+    return `${v}${score == null ? "" : `${v ? "<br>" : ""}<small>${escapeHtml(Number(score).toFixed(1))}/${max}分</small>`}`;
+  };
   return rows.map(r => {
     const color = colors[r.entry] || colors.WATCH;
+    const p = r.short_score_parts || {};
+    const n = r.short_score;
+    const scoreColor = n >= 80 ? ["#dcfce7","#166534"] : n >= 65 ? ["#fef3c7","#92400e"] : ["#e5e7eb","#374151"];
+    const overall = n == null ? (r.entry === "FAILED" ? "失效" : "待更新") : `<span class="badge" style="background:${scoreColor[0]};color:${scoreColor[1]}">${Number(n).toFixed(1)}</span>`;
+    const resistance = r.resistance_status === "confirmed" ? `${formatPrice(r.resistance_price)}（+${formatPct(r.resistance_upside_pct)}）` :
+      r.resistance_status === "observed_high" ? "近2年新高" : r.resistance_status === "unconfirmed" ? "阻力未確認" : r.resistance_status === "insufficient" ? "資料不足" : "—";
+    const resistanceTitle = r.resistance_date ? ` title="${escapeHtml("波段高位日期：" + r.resistance_date)}"` : "";
+    const rvol = r.relative_volume == null ? null : Number(r.relative_volume).toFixed(2);
+    const reb = r.rebound_rs_pct == null ? null : (r.rebound_rs_pct > 0 ? "+" : "") + Number(r.rebound_rs_pct).toFixed(1);
+    const atr = r.atr14_pct == null ? null : Number(r.atr14_pct).toFixed(2);
+    const longRs = r.rs_1y_pct == null || r.rs_2y_pct == null ? null : ((r.rs_1y_pct + r.rs_2y_pct) / 2).toFixed(1);
     return `<tr><td class="symbol-cell">${escapeHtml(r.symbol)}</td>
       <td class="company-cell">${escapeHtml(r.company)}</td>
       <td><span class="badge ${marketCapBadgeClass(r.market_cap)}">${formatMarketCap(r.market_cap)}</span></td>
       <td class="badge-price">${formatPrice(r.recent_close)}</td>
       <td><span class="badge" style="background:${color[0]};color:${color[1]}">${escapeHtml(r.entry)}</span></td>
+      <td>${overall}</td>
+      <td>${metric(reb,p.rebound,25," pp")}</td>
+      <td${resistanceTitle}>${metric(resistance,p.upside,25)}</td>
+      <td>${metric(atr,p.atr,20,"%")}</td>
+      <td>${metric(null,p.support,15)}</td>
+      <td>${metric(rvol,p.volume,10,"倍")}</td>
+      <td>${metric(longRs,p.long_rs,5," pp")}</td>
+      <td>${r.stop_7_5_price == null ? "—" : formatPrice(r.stop_7_5_price)}</td>
+      <td>${r.target_22_price == null ? "—" : formatPrice(r.target_22_price)}</td>
       <td>${escapeHtml(r.support_type)}</td><td>${formatPrice(r.support_price)}</td>
       ${pctCell(r.support_distance_pct)}
       <td>${r.support_start_date ? escapeHtml(r.support_start_date + " ～ " + r.support_end_date) : "—"}</td>
@@ -888,9 +914,9 @@ function updateModeUI() {
   );
 
   if (currentMode === "rebound") {
-    subtitle.textContent = "抗跌反彈｜長期相對強度、回調抗跌、支撐與反彈";
+    subtitle.textContent = "抗跌反彈｜支撐確認、短炒適合度（試驗版）";
     tableTitle.textContent = "抗跌反彈候選股";
-    tableHint.textContent = "READY：個股回調後反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。訊號只供觀察，並非買賣指令。";
+    tableHint.textContent = "READY：個股回調後反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。短炒評分只作候選排序，並非勝率或買賣指令。";
   } else if (
     currentMode === "breakout"
   ) {

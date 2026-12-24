@@ -53,6 +53,98 @@ def public_market_context(context):
     return {k: v for k, v in context.items() if k != "dates"}
 
 
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+def atr14_pct(closes, highs, lows):
+    """Wilder ATR(14), as a percentage of the last close."""
+    tr = [max(highs[i] - lows[i], abs(highs[i] - closes[i-1]),
+              abs(lows[i] - closes[i-1])) for i in range(1, len(closes))]
+    if len(tr) < 14:
+        return None
+    atr = fmean(tr[:14])
+    for value in tr[14:]:
+        atr = (atr * 13 + value) / 14
+    return 100 * atr / closes[-1]
+
+
+def overhead_resistance(dates, closes, highs, lows):
+    """Nearest confirmed overhead swing high in observed 505 sessions.
+
+    A pivot needs 3 completed sessions on each side and a subsequent
+    >=3% pullback within at most 10 observed sessions. Never use future bars.
+    A new observed high is NOT necessarily an all-time high.
+    """
+    close = closes[-1]
+    if len(closes) < 505:
+        return "insufficient", None, None, None
+    if close >= max(highs[:-1]):
+        return "observed_high", None, None, None
+    candidates = []
+    for i in range(3, len(highs)-3):
+        h = highs[i]
+        if h <= close or h != max(highs[i-3:i+4]):
+            continue
+        if -pct(min(lows[i+1:min(i+11,len(lows))]), h) >= 3:
+            candidates.append((h, i))
+    if not candidates:
+        return "unconfirmed", None, None, None
+    level, i = min(candidates, key=lambda item: (item[0], -item[1]))
+    return "confirmed", level, pct(level, close), dates[i]
+
+
+def short_trade_metrics(required, closes, highs, lows, bars, market, rs, status, support_distance):
+    """Independent ranking only; never changes original eligibility or Entry."""
+    close = closes[-1]
+    rebound_rs = pct(close, bars[market["trough_date"]][0]) - market["recovery_pct"]
+    atr = atr14_pct(closes, highs, lows)
+    res_status, res_price, upside, res_date = overhead_resistance(required, closes, highs, lows)
+    prior_vol = fmean(bars[d][2] for d in required[-21:-1])
+    rvol = bars[required[-1]][2] / prior_vol if prior_vol > 0 else None
+    mean_rs = fmean([rs["252"], rs["504"]])
+
+    a = clamp(rebound_rs * 2.5, 0, 25)
+    b = clamp(upside / 22 * 25, 0, 25) if upside is not None else (20 if res_status == "observed_high" else 12.5)
+    if atr is None:
+        c = 10  # unavailable: neutral, not evidence of suitable volatility
+    elif atr < 2:
+        c = clamp((atr - 1) * 20, 0, 20)
+    elif atr <= 4:
+        c = 20
+    else:
+        c = clamp((6 - atr) * 10, 0, 20)
+    proximity = clamp(6 - math.ceil(max(1, support_distance)), 0, 5) if 0 <= support_distance <= 5 else 0
+    d = {"READY": 10, "SETUP": 5, "WATCH": 0, "FAILED": 0}[status] + proximity
+    if rvol is None:
+        e = 5
+    elif rvol <= 0.8:
+        e = 0
+    elif rvol < 1:
+        e = (rvol - 0.8) * 15
+    elif rvol <= 1.2:
+        e = 3 + (rvol - 1) * 15
+    else:
+        e = clamp(6 + (rvol - 1.2) / 0.3 * 4, 0, 10)
+    f = clamp(mean_rs / 5, 0, 5)
+    parts = {k: round(v, 2) for k, v in zip(
+        ("rebound", "upside", "atr", "support", "volume", "long_rs"), (a,b,c,d,e,f))}
+    return {
+        "short_score_version": 1,
+        "short_score": round(sum(parts.values()), 2) if status != "FAILED" else None,
+        "short_score_parts": parts if status != "FAILED" else None,
+        "rebound_rs_pct": round(rebound_rs, 2),
+        "atr14_pct": round(atr, 2) if atr is not None else None,
+        "relative_volume": round(rvol, 2) if rvol is not None else None,
+        "resistance_status": res_status,
+        "resistance_price": round(res_price, 2) if res_price is not None else None,
+        "resistance_date": res_date,
+        "resistance_upside_pct": round(upside, 2) if upside is not None else None,
+        "stop_7_5_price": round(close * 0.925, 2),
+        "target_22_price": round(close * 1.22, 2),
+    }
+
+
 def build_rebound_row(symbol, info, records, rules, market):
     if market.get("status") != "ok":
         return None
@@ -194,6 +286,7 @@ def build_rebound_row(symbol, info, records, rules, market):
                                  abs(v[2])))
     label, level = support["label"], support["level"]
     return {
+        **short_trade_metrics(required, closes, highs, lows, bars, market, rs, status, distance),
         "symbol": symbol, "company": info.get("shortName") or info.get("longName") or symbol,
         "exchange": info.get("exchangeName") or info.get("fullExchangeName") or "",
         "market_cap": float(cap), "recent_close": round(close, 2),
