@@ -319,7 +319,7 @@ function renderRules() {
     const bench = dataStore?.benchmark_symbol || "SPY";
     const chips = [
       `市值 ≥ ${formatMarketCap(rules.market_cap_min ?? 5000000000)}`,
-      `10日平均成交額 ≥ ${formatDollarVolume(rules.avg_dollar_volume_min ?? 20000000)}`,
+      `10日平均成交額 ≥ ${formatDollarVolume(rules.avg_dollar_volume_min ?? 100000000)}`,
       `1年及2年均跑贏 ${bench}`,
       `回調最大跌幅 ≤ 大市跌幅的 ${Number(rules.max_drawdown_ratio ?? 0.6) * 100}%`,
       "MA200 向上",
@@ -389,8 +389,8 @@ function renderRules() {
 
       `${holdDays}日中 ≥ ${holdRequired}日收市企穩舊頂以上`,
 
-      `${dollarDays}日平均成交額 > ${formatDollarVolume(
-        rules.avg_dollar_volume_min ?? 20_000_000
+      `${dollarDays}日平均成交額 ≥ ${formatDollarVolume(
+        rules.avg_dollar_volume_min ?? 100_000_000
       )}`
     ];
 
