@@ -762,7 +762,7 @@ def build_breakout_row(
     avg_dollar_volume_min = float(
         rules.get(
             "avg_dollar_volume_min",
-            20000000
+            100000000
         )
     )
 
@@ -1211,7 +1211,7 @@ def build_breakout_row(
 
     if (
         avg_dollar_volume
-        <= avg_dollar_volume_min
+        < avg_dollar_volume_min
     ):
         return None
 
