@@ -22,11 +22,11 @@
     "max_pullback_from_peak_pct": 10,
     "ma_days": 200,
     "avg_dollar_volume_days": 10,
-    "avg_dollar_volume_min": 20000000
+    "avg_dollar_volume_min": 100000000
   },
   "rebound": {
     "market_cap_min": 5000000000,
-    "avg_dollar_volume_min": 20000000,
+    "avg_dollar_volume_min": 100000000,
     "market_lookback_days": 120,
     "market_min_drawdown_pct": 5,
     "market_rebound_min_pct": 2,
