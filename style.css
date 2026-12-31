@@ -408,3 +408,12 @@ tbody tr:last-child td {
     flex-wrap: wrap;
   }
 }
+
+/* EMA entry scanner: extra controls and signal cells. */
+.toolbar { flex-wrap: wrap; }
+.toolbar select#emaSetupFilter, .toolbar select#emaStatusFilter { min-width: 140px; }
+.ema-ready { background: #dcfce7; color: #166534; }
+.ema-watch { background: #fef3c7; color: #92400e; }
+.ema-wait { background: #e5e7eb; color: #374151; }
+.ema-score { font-weight: 750; font-variant-numeric: tabular-nums; }
+.ema-reason { display: block; color: var(--muted); margin-top: 4px; font-size: 11px; }

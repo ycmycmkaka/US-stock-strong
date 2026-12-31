@@ -7,6 +7,7 @@ import pandas as pd
 import requests
 from yahooquery import Ticker
 from rebound import build_market_context, build_rebound_row, public_market_context
+from ema_entry import benchmark_context, public_context, candidate, rank_candidates
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1564,17 +1565,40 @@ def build_results():
     momentum_rows = []
     breakout_rows = []
     rebound_rows = []
+    ema_candidates = []
+    ema_rules = config.get("ema_entry")
+    ema_market = {"status": "disabled"}
     rebound_rules = config.get("rebound")
     rebound_market = {"status": "disabled"}
-    if rebound_rules:
+    if rebound_rules or ema_rules:
         try:
             bh = Ticker(benchmark_symbol, asynchronous=False).history(period="3y", interval="1d")
             bd = bh.reset_index()
             bd["date"] = pd.to_datetime(bd["date"], utc=True).dt.tz_convert(None)
-            rebound_market = build_market_context(zip(bd["date"], bd["close"]), rebound_rules)
         except Exception as e:
-            rebound_market = {"status": "error"}
-            print(f"Rebound benchmark error: {e}")
+            if rebound_rules:
+                rebound_market = {"status": "error"}
+            if ema_rules:
+                ema_market = {"status": "error"}
+            print(f"Benchmark context error: {e}")
+        else:
+            if rebound_rules:
+                try:
+                    rebound_market = build_market_context(zip(bd["date"], bd["close"]), rebound_rules)
+                except Exception as e:
+                    rebound_market = {"status": "error"}
+                    print(f"Rebound benchmark error: {e}")
+            if ema_rules:
+                try:
+                    # Avoid today's still-forming daily candle on manual intraday runs.
+                    ny_now = pd.Timestamp.now(tz="America/New_York")
+                    cutoff = ny_now.date()
+                    dates = bd["date"].dt.date
+                    completed = bd[dates <= cutoff] if ny_now.hour >= 16 else bd[dates < cutoff]
+                    ema_market = benchmark_context(completed)
+                except Exception as e:
+                    ema_market = {"status": "error"}
+                    print(f"EMA benchmark error: {e}")
 
     failed_batches = 0
     failed_symbols = 0
@@ -1794,6 +1818,14 @@ def build_results():
                         breakout_row
                     )
 
+                if ema_rules and ema_market.get("status") == "ok":
+                    try:
+                        ema = candidate(symbol, info, stock_hist, ema_rules, ema_market)
+                        if ema:
+                            ema_candidates.append(ema)
+                    except Exception as e:
+                        print(f"{symbol} EMA entry error: {e}")
+
                 if rebound_rules and rebound_market.get("status") == "ok":
                     try:
                         rebound_row = build_rebound_row(symbol, info, stock_hist.to_dict("records"),
@@ -1858,6 +1890,7 @@ def build_results():
     priority = {"READY": 0, "SETUP": 1, "WATCH": 2, "FAILED": 3}
     rebound_rows.sort(key=lambda x: (priority[x["entry"]], -x["correction_rs_pct"],
                                     abs(x["support_distance_pct"])))
+    ema_rows = rank_candidates(ema_candidates, ema_rules)
     output = {
 
         "generated_at":
@@ -1898,11 +1931,14 @@ def build_results():
                 "old_high_price_source":
                     "close"
             },
-            "rebound": rebound_rules or {}
+            "rebound": rebound_rules or {},
+            "ema_entry": ema_rules or {}
         },
 
         "rebound_market": public_market_context(rebound_market),
         "rebound_results": rebound_rows,
+        "ema_entry_market": {**public_context(ema_market), "eligible_count": len(ema_candidates)},
+        "ema_entry_results": ema_rows,
 
         # 舊 frontend compatibility
         "results":
@@ -1970,6 +2006,7 @@ def build_results():
         f"{len(breakout_rows)}"
     )
 
+    print(f"EMA entry results: {len(ema_rows)} / {len(ema_candidates)} liquid candidates ({ema_market.get('status')})")
     print(f"Rebound results: {len(rebound_rows)} ({rebound_market.get('status')})")
 
     print(

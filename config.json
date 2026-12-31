@@ -44,5 +44,22 @@
     "stock_pullback_min_pct": 3,
     "stock_pullback_lookback_days": 20,
     "rebound_min_pct": 1
+  },
+  "ema_entry": {
+    "strategy_version": 1,
+    "daily_dollar_volume_min": 100000000,
+    "rs_percentile_min": 80,
+    "compression_max_pct": 3.0,
+    "compression_lookback": 10,
+    "base_days": 20,
+    "base_range_max_pct": 12.0,
+    "breakout_rvol_min": 1.5,
+    "pullback_rvol_min": 1.0,
+    "pullback_min_pct": 3.0,
+    "pullback_touch_pct": 1.5,
+    "watch_trigger_distance_pct": 3.0,
+    "max_extension_pct": 3.0,
+    "max_stop_distance_pct": 7.5,
+    "atr_stop_buffer": 0.25
   }
 }

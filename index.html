@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>US Stock Strength & Breakout Scanner</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261230-ema-entry1" />
   <style>
     .exclude-card {margin: 14px 0; padding: 15px 18px;}
     .exclude-top {display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px;}
@@ -37,11 +37,18 @@
       <button class="tab active" data-mode="momentum">短炒強勢股</button>
       <button class="tab" data-mode="breakout">突破蓄勢</button>
       <button class="tab" data-mode="rebound">抗跌反彈股</button>
+      <button class="tab" data-mode="ema_entry">EMA 入場機會</button>
     </section>
 
     <section class="toolbar">
       <input id="searchInput" type="search" placeholder="搜尋股票代號 / 公司名" />
-      <select id="sortSelect"></select>
+      <select id="sortSelect" aria-label="排序"></select>
+      <select id="emaSetupFilter" class="hidden" aria-label="EMA 形態">
+        <option value="">全部形態</option><option value="EMA_COMPRESSION">EMA 收窄</option><option value="TREND_PULLBACK">強勢回調</option>
+      </select>
+      <select id="emaStatusFilter" class="hidden" aria-label="EMA 訊號狀態">
+        <option value="">全部狀態</option><option value="READY">READY</option><option value="WATCH">WATCH</option><option value="WAIT">WAIT</option>
+      </select>
     </section>
 
     <section class="rules-card exclude-card" aria-labelledby="excludeTitle">
@@ -52,7 +59,7 @@
           <button type="submit" class="exclude-add">加入排除</button>
         </form>
       </div>
-      <p class="exclude-hint">三個分頁共用；排除名單儲存在目前瀏覽器，清除網站資料或換裝置後可能需要重新設定。</p>
+      <p class="exclude-hint">所有分頁共用；排除名單儲存在目前瀏覽器，清除網站資料或換裝置後可能需要重新設定。</p>
       <p id="excludeStatus" class="exclude-status" role="status" aria-live="polite"></p>
       <details id="excludeReview">
         <summary id="excludeSummary">查看／恢復已排除股票（0 隻）</summary>
@@ -82,6 +89,6 @@
     </section>
   </div>
 
-  <script src="script.js?v=20261224-exclusion2"></script>
+  <script src="script.js?v=20261230-ema-entry1"></script>
 </body>
 </html>

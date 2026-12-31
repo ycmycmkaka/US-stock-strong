@@ -8,6 +8,9 @@ const summaryCard = document.getElementById("summaryCard");
 const rulesCard = document.getElementById("rulesCard");
 const searchInput = document.getElementById("searchInput");
 const sortSelect = document.getElementById("sortSelect");
+const emaSetupFilter = document.getElementById("emaSetupFilter");
+const emaStatusFilter = document.getElementById("emaStatusFilter");
+const emaSetupNames = {EMA_COMPRESSION:"EMA 收窄",TREND_PULLBACK:"強勢回調"};
 const resultsHead = document.getElementById("resultsHead");
 const resultsBody = document.getElementById("resultsBody");
 const emptyState = document.getElementById("emptyState");
@@ -252,6 +255,7 @@ function getModeRows() {
     return [];
   }
 
+  if (currentMode === "ema_entry") return Array.isArray(dataStore.ema_entry_results) ? dataStore.ema_entry_results : [];
   if (currentMode === "rebound") {
     return dataStore.rules?.rebound?.strategy_version === 2 && Array.isArray(dataStore.rebound_results) ? dataStore.rebound_results : [];
   }
@@ -277,6 +281,7 @@ function getRules() {
   if (currentMode === "momentum") {
     return rules.momentum || rules;
   }
+  if (currentMode === "ema_entry") return rules.ema_entry || {};
   if (currentMode === "rebound") return rules.rebound || {};
 
   return rules.breakout_setup || {};
@@ -286,6 +291,7 @@ function renderSummary() {
   const updated = dataStore?.generated_at || "Unknown";
 
   const label =
+    currentMode === "ema_entry" ? "EMA 入場候選形態" :
     currentMode === "rebound" ? "最新抗跌反彈候選股" :
     currentMode === "breakout"
       ? "最新符合條件突破蓄勢股"
@@ -293,7 +299,7 @@ function renderSummary() {
 
   const modeRows = getModeRows();
   const hiddenCount = modeRows.filter(isExcluded).length;
-  const count = modeRows.length - hiddenCount;
+  const count = currentMode === "ema_entry" ? new Set(modeRows.filter(r=>!isExcluded(r)).map(r=>r.symbol)).size : modeRows.length - hiddenCount;
 
   summaryCard.innerHTML = `
     <div class="summary-label">
@@ -303,7 +309,7 @@ function renderSummary() {
     <div class="summary-count">
       ${count} 隻
     </div>
-    ${hiddenCount ? `<div class="summary-updated">原有 ${modeRows.length} 隻 · 已排除 ${hiddenCount} 隻</div>` : ""}
+    ${hiddenCount ? `<div class="summary-updated">原有 ${modeRows.length} 筆 · 已排除 ${hiddenCount} 筆</div>` : ""}
 
     <div class="summary-updated">
       最後更新：${escapeHtml(updated)}
@@ -313,6 +319,16 @@ function renderSummary() {
 
 function renderRules() {
   const rules = getRules();
+
+  if (currentMode === "ema_entry") {
+    const m = dataStore?.ema_entry_market;
+    const state = m?.status === "ok" ? `${dataStore.benchmark_symbol || "SPY"}：${m.trend === "BULLISH" ? "強市" : m.trend === "BEARISH" ? "弱市" : "中性"} · 訊號日期 ${m.latest_date} · RS 排名母體 ${m.eligible_count} 隻` : m?.status === "error" ? "基準資料讀取失敗，未產生新訊號。" : "等待新版每日更新產生首批訊號。";
+    const chips = [`當日成交額 ≥ ${formatDollarVolume(rules.daily_dollar_volume_min ?? 100000000)}`,`RS 百分位 ≥ ${rules.rs_percentile_min ?? 80}`,"20日／60日跑贏或持平 SPY",`9／21／50 EMA 最近10日收窄 ≤ ${rules.compression_max_pct ?? 3}%`,"50／150 EMA 趨勢分級",`止蝕距離上限 ${rules.max_stop_distance_pct ?? 7.5}%`];
+    const visible = getModeRows().filter(r=>!isExcluded(r));
+    const counts = ["READY","WATCH","WAIT"].map(k=>`<span class="badge ema-${k.toLowerCase()}">${k} ${visible.filter(r=>r.entry===k).length}</span>`).join(" ");
+    rulesCard.innerHTML = `<div class="rules-title">EMA 入場篩選（試驗版）</div><div class="rule-chips">${chips.map(c=>`<span class="rule-chip">${escapeHtml(c)}</span>`).join("")}</div><div class="rules-extra">${escapeHtml(state)}<br>${counts}<br>RS 排名：63／126／189／252 日相對回報加權，按同日合資格高流動性股票排名；兩個評分為未回測的排序指標，並非勝率。<br>READY：收市突破前期高位及成交量確認，且結構距離符合上限；WATCH：接近觸發或成交量待確認；WAIT：形態失守、距離過遠或過度延伸。<br>止蝕參考＝結構支撐－0.25 ATR；由計劃入場價計算距離，並不保證成交價。同一股票可能符合兩個形態。</div>`;
+    return;
+  }
 
   if (currentMode === "rebound") {
     const market = dataStore?.rebound_market;
@@ -498,7 +514,10 @@ function renderRules() {
 }
 
 function setSortOptions() {
-  if (currentMode === "rebound") {
+  if (currentMode === "ema_entry") {
+    sortSelect.innerHTML = `<option value="ema_status">按狀態＋入場評分</option><option value="ema_entry_score">按入場評分 ↓</option><option value="ema_strength_score">按強勢評分 ↓</option><option value="ema_risk">按止蝕距離 ↑</option><option value="ema_liquidity">按當日成交額 ↓</option><option value="symbol_asc">按代號 A→Z</option>`;
+    currentSort = "ema_status";
+  } else if (currentMode === "rebound") {
     sortSelect.innerHTML = `<option value="rebound_entry">按 Entry 狀態＋短炒評分 ↓</option>
       <option value="rebound_score">按短炒評分 ↓</option>
       <option value="rebound_correction">按回調跑贏大市 ↓</option>
@@ -564,7 +583,9 @@ function setSortOptions() {
 }
 
 function renderTableHead() {
-  if (currentMode === "rebound") {
+  if (currentMode === "ema_entry") {
+    resultsHead.innerHTML = '<tr>'+["代號","公司","形態／狀態","強勢/100","入場/100","現價","觸發價","距觸發","結構支撐","距支撐","計劃入場價","參考止蝕","止蝕距離","RS百分位","強勢級別","20D RS","60D RS","今日EMA差距","近10日最窄","ATR%","RVOL","當日成交額","10日平均成交額"].map(x=>'<th>'+x+'</th>').join("")+'</tr>';
+  } else if (currentMode === "rebound") {
     resultsHead.innerHTML = `<tr><th>代號</th><th>公司</th><th>市值</th><th>最近收市</th>
       <th>Entry</th><th>短炒評分 /100</th><th>反彈跑贏SPY /25</th><th>阻力空間 /25</th><th>ATR(14)% /20</th><th>支撐評分 /15</th><th>RVOL /10</th><th>長期RS /5</th><th>參考止蝕 -7.5%</th><th>參考止賺 +22%</th><th>支撐類型</th><th>支撐價</th><th>距支撐</th><th>支撐形成區間</th><th>平台波幅</th><th>平台突破日</th><th>支撐測試日</th><th>個股回調幅度</th>
       <th>回調期間回報</th><th>期間最大回落</th><th>回調跑贏SPY</th>
@@ -612,6 +633,11 @@ function sortRows(rows, sortKey) {
   const cloned = [...rows];
 
   switch (sortKey) {
+    case "ema_status": return cloned.sort((a,b)=>({READY:0,WATCH:1,WAIT:2}[a.entry]??9)-({READY:0,WATCH:1,WAIT:2}[b.entry]??9)||b.entry_score-a.entry_score||b.strength_score-a.strength_score);
+    case "ema_entry_score": return cloned.sort((a,b)=>b.entry_score-a.entry_score);
+    case "ema_strength_score": return cloned.sort((a,b)=>b.strength_score-a.strength_score);
+    case "ema_risk": return cloned.sort((a,b)=>a.stop_distance_pct-b.stop_distance_pct);
+    case "ema_liquidity": return cloned.sort((a,b)=>b.daily_dollar_volume-a.daily_dollar_volume);
     case "rebound_score": return cloned.sort((a,b) => (b.short_score ?? -1) - (a.short_score ?? -1) || b.correction_rs_pct-a.correction_rs_pct);
     case "rebound_entry": return cloned.sort((a,b) => {
       const order = {READY:0,SETUP:1,WATCH:2,FAILED:3};
@@ -940,6 +966,19 @@ function renderReboundRows(rows) {
   }).join("");
 }
 
+function renderEmaRows(rows) {
+  return rows.map(r=>`<tr>
+    <td class="symbol-cell">${escapeHtml(r.symbol)}</td><td class="company-cell">${escapeHtml(r.company)}</td>
+    <td><strong>${escapeHtml(emaSetupNames[r.setup]||r.setup)}</strong><br><span class="badge ema-${["READY","WATCH","WAIT"].includes(r.entry)?r.entry.toLowerCase():"wait"}">${escapeHtml(r.entry)}</span><small class="ema-reason">${escapeHtml(r.reason)}</small></td>
+    <td class="ema-score">${Number(r.strength_score).toFixed(1)}</td><td class="ema-score">${Number(r.entry_score).toFixed(1)}</td>
+    <td>${formatPrice(r.recent_close)}</td><td>${formatPrice(r.trigger_price)}</td><td>${signedPct(r.trigger_distance_pct)}</td>
+    <td>${formatPrice(r.support_price)}<br><small>${escapeHtml(r.support_type)}</small></td><td>${formatPct(r.support_distance_pct)}</td>
+    <td>${formatPrice(r.planned_entry_price)}</td><td>${formatPrice(r.stop_price)}</td><td>${formatPct(r.stop_distance_pct)}</td>
+    <td>${Number(r.rs_percentile).toFixed(1)}</td><td>${escapeHtml(r.trend)}</td><td class="${pctClass(r.rs_20d_pct)}">${signedPct(r.rs_20d_pct)}</td><td class="${pctClass(r.rs_60d_pct)}">${signedPct(r.rs_60d_pct)}</td>
+    <td>${formatPct(r.ema_spread_pct)}</td><td>${formatPct(r.recent_min_ema_spread_pct)}</td><td>${formatPct(r.atr_pct)}</td><td>${Number(r.rvol).toFixed(2)}x</td>
+    <td>${formatDollarVolume(r.daily_dollar_volume)}</td><td>${formatDollarVolume(r.avg_dollar_volume_10d)}</td></tr>`).join("");
+}
+
 function renderTable(rows) {
   resultsBody.innerHTML = "";
   const hiddenCount = allRows.filter(isExcluded).length;
@@ -949,6 +988,8 @@ function renderTable(rows) {
     : "暫時冇符合條件股票。";
 
   if (!rows.length) {
+    if (currentMode==="ema_entry" && !Array.isArray(dataStore?.ema_entry_results)) emptyState.textContent = "EMA 入場策略尚未首次更新。";
+    else if (currentMode==="ema_entry" && allRows.length && hiddenCount!==allRows.length) emptyState.textContent = "冇符合目前搜尋或形態／狀態篩選嘅訊號。";
     emptyState.classList.remove(
       "hidden"
     );
@@ -964,9 +1005,10 @@ function renderTable(rows) {
   );
 
   countText.textContent =
-    `顯示 ${rows.length} 隻${countSuffix}`;
+    currentMode==="ema_entry" ? `顯示 ${new Set(rows.map(r=>r.symbol)).size} 隻／${rows.length} 個形態` : `顯示 ${rows.length} 隻${countSuffix}`;
 
   resultsBody.innerHTML =
+    currentMode === "ema_entry" ? renderEmaRows(rows) :
     currentMode === "rebound" ? renderReboundRows(rows) :
     currentMode === "breakout"
       ? renderBreakoutRows(rows)
@@ -983,6 +1025,7 @@ function applySearchAndSort() {
     allRows.filter(
       row => {
         if (isExcluded(row)) return false;
+        if (currentMode==="ema_entry" && ((emaSetupFilter.value && row.setup!==emaSetupFilter.value)||(emaStatusFilter.value && row.entry!==emaStatusFilter.value))) return false;
         if (!keyword) {
           return true;
         }
@@ -1025,7 +1068,13 @@ function updateModeUI() {
     }
   );
 
-  if (currentMode === "rebound") {
+  emaSetupFilter.classList.toggle("hidden",currentMode!=="ema_entry");
+  emaStatusFilter.classList.toggle("hidden",currentMode!=="ema_entry");
+  if (currentMode === "ema_entry") {
+    subtitle.textContent = "EMA 收窄突破與強勢回調｜日線訊號、強勢／入場評分";
+    tableTitle.textContent = "EMA 入場候選股";
+    tableHint.textContent = "按狀態及入場評分排序；正距觸發表示尚未突破；負數表示已超過觸發價。READY 僅為收市確認訊號，並非買入指令。";
+  } else if (currentMode === "rebound") {
     subtitle.textContent = "抗跌反彈｜支撐確認、短炒適合度（試驗版）";
     tableTitle.textContent = "抗跌反彈候選股";
     tableHint.textContent = "READY：個股回調後反彈確認；SETUP：已測試支撐；WATCH：觀察中；FAILED：所選支撐失守。短炒評分只作候選排序，並非勝率或買賣指令。";
@@ -1148,6 +1197,9 @@ tabs.forEach(
     );
   }
 );
+
+emaSetupFilter.addEventListener("change",applySearchAndSort);
+emaStatusFilter.addEventListener("change",applySearchAndSort);
 
 searchInput.addEventListener(
   "input",
